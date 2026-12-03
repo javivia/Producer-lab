@@ -1,8 +1,105 @@
 <!DOCTYPE html>
-<html>
-<head><title>Producer Lab</title></head>
-<body style="background:#111;color:gold;text-align:center;font-family:Arial;">
-<h1>PRODUCER LAB</h1>
-<p>Break the block. Create your sound.</p>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Producer Lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101114;color:#eee;font-family:Arial,sans-serif}header,main{max-width:1100px;margin:auto;padding:20px}h1{color:#e5b76a;letter-spacing:3px}p{color:#aaa;line-height:1.5}section{background:#1c1e23;border:1px solid #393939;border-radius:12px;padding:16px;margin-bottom:16px}button,select,input{background:#303139;color:white;border:1px solid #555;border-radius:7px;padding:12px;margin:3px;font-size:14px}button{cursor:pointer}.gold{background:#e5b76a;color:#111;font-weight:bold}.roll{overflow:auto;margin-top:16px}#grid{display:grid;grid-template-columns:44px repeat(16,30px);gap:2px;min-width:556px}.cell{height:26px;padding:0;margin:0;border:0;border-radius:2px;background:#35373e}.black{background:#25262b}.active{background:#e5b76a}.playing{outline:2px solid white}small{color:#aaa}label{display:inline-block;margin:5px}input{width:80px}
+</style>
+</head>
+<body>
+<header><small>CREATIVE WORKSTATION / V1</small><h1>PRODUCER LAB</h1><p>Break the block. Create your sound.</p></header>
+<main>
+<section><h2>Creative Studio</h2>
+<label>Genre <select id="genre"><option>Trap</option><option>Soul Hip Hop</option><option>Boom Bap</option><option>R&B</option><option>Drill</option></select></label>
+<label>Key <select id="key"></select></label>
+<label>Scale <select id="scale"><option value="minor">Minor</option><option value="major">Major</option></select></label>
+<label>BPM <input id="bpm" type="number" value="140" min="40" max="220"></label>
+<label>Sound <select id="sound"><option value="triangle">Soft Keys</option><option value="sine">Bell</option><option value="sawtooth">Synth</option></select></label>
+</section>
+<section><h2>Melody & MIDI Lab</h2>
+<button class="gold" onclick="generate(false)">Generate Melody</button>
+<button onclick="generate(true)">Generate Chords</button>
+<button onclick="flip()">Flip Melody</button>
+<button onclick="play()">Play</button><button onclick="stop()">Stop</button>
+<button onclick="clearRoll()">Clear</button>
+<button onclick="midi()">Export MIDI</button>
+<button onclick="save()">Save Idea</button><button onclick="load()">Load Idea</button>
+<div class="roll"><div id="grid"></div></div>
+<p id="status">Tap a square to add or remove a note.</p>
+</section>
+<section><h2>Music Theory</h2><p id="theory"></p></section>
+<section><h2>Beat Block Assistant</h2><p id="idea">Start with three notes and build a rhythm.</p><button onclick="inspire()">Give Me An Idea</button></section>
+</main>
+<script>
+const E=id=>document.getElementById(id);
+const names=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+names.forEach((n,i)=>E('key').add(new Option(n,i)));
+E('key').value=5;
+let notes=Array.from({length:24},()=>Array(16).fill(false)),ctx,timer,step=0,voices=[];
+const pitch=r=>83-r;
+const label=n=>names[n%12]+(Math.floor(n/12)-1);
+const intervals=()=>E('scale').value==='minor'?[0,2,3,5,7,8,10]:[0,2,4,5,7,9,11];
+const scale=()=>intervals().map(n=>(n+Number(E('key').value))%12);
+const bpm=()=>Math.max(40,Math.min(220,Number(E('bpm').value)||140));
+function render(){
+let g=E('grid');g.innerHTML='<span></span>';
+for(let c=0;c<16;c++){let s=document.createElement('small');s.textContent=c+1;g.append(s)}
+notes.forEach((row,r)=>{
+let s=document.createElement('small');s.textContent=label(pitch(r));g.append(s);
+row.forEach((on,c)=>{
+let b=document.createElement('button');b.className='cell'+(names[pitch(r)%12].includes('#')?' black':'')+(on?' active':'');
+b.setAttribute('aria-label',label(pitch(r))+' step '+(c+1));
+b.onclick=()=>{notes[r][c]=!on;if(!on)tone(pitch(r),.2);render()};g.append(b)
+})});
+E('theory').textContent='Scale notes: '+scale().map(n=>names[n]).join(' - ')+'. Use these notes to stay in key.';
+}
+function clearRoll(){stop();notes=notes.map(()=>Array(16).fill(false));render()}
+function generate(chords){
+clearRoll();
+let root=Number(E('key').value),iv=intervals();
+let allowed=Array.from({length:24},(_,r)=>r).filter(r=>scale().includes(pitch(r)%12));
+if(chords){
+[0,5,2,4].forEach((d,i)=>[0,2,4,6].forEach(o=>{
+let k=d+o,n=60+root+iv[k%7]+12*Math.floor(k/7);
+while(n>83)n-=12;
+for(let c=i*4;c<i*4+4;c++)notes[83-n][c]=true
+}));
+}else{
+let gap=['Soul Hip Hop','R&B','Boom Bap'].includes(E('genre').value)?2:1;
+for(let c=0;c<16;c+=gap)if(c===0||Math.random()>.3)notes[allowed[Math.floor(Math.random()*allowed.length)]][c]=true
+}
+render();E('status').textContent=chords?'Seventh chord progression created.':'Original melody created.';
+}
+function flip(){stop();notes=notes.map(r=>r.slice().reverse());render();E('status').textContent='Melody reversed.'}
+function tone(n,d){
+try{ctx=ctx||new(window.AudioContext||window.webkitAudioContext)();ctx.resume();
+let o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime;
+o.type=E('sound').value;o.frequency.value=440*Math.pow(2,(n-69)/12);
+g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(.06,t+.01);g.gain.exponentialRampToValueAtTime(.001,t+d);
+o.connect(g);g.connect(ctx.destination);voices.push(o);o.onended=()=>voices=voices.filter(v=>v!==o);o.start();o.stop(t+d)
+}catch(e){E('status').textContent='Audio unavailable.'}
+}
+function play(){stop();let ms=60000/bpm()/4;
+function tick(){notes.forEach((r,i)=>{if(r[step])tone(pitch(i),ms/1000*.9)});document.querySelectorAll('.cell').forEach((b,i)=>b.classList.toggle('playing',i%16===step));step=(step+1)%16}
+tick();timer=setInterval(tick,ms)}
+function stop(){clearInterval(timer);step=0;voices.forEach(v=>{try{v.stop()}catch(e){}});voices=[];document.querySelectorAll('.playing').forEach(b=>b.classList.remove('playing'))}
+function save(){try{localStorage.setItem('producerLab',JSON.stringify({notes,key:E('key').value,scale:E('scale').value,bpm:E('bpm').value}));E('status').textContent='Idea saved on this device.'}catch(e){E('status').textContent='Save unavailable.'}}
+function load(){try{let d=JSON.parse(localStorage.getItem('producerLab'));if(!d){E('status').textContent='No saved idea yet.';return}stop();notes=d.notes;E('key').value=d.key;E('scale').value=d.scale;E('bpm').value=d.bpm;render()}catch(e){E('status').textContent='Load unavailable.'}}
+function midi(){
+let t=[],tempo=Math.round(60000000/bpm()),events=[];
+function vlq(n){let a=[n&127];while(n>>=7)a.unshift((n&127)|128);return a}
+t.push(0,255,81,3,(tempo>>16)&255,(tempo>>8)&255,tempo&255);
+notes.forEach((row,r)=>{for(let c=0;c<16;c++){if(!row[c])continue;let start=c;while(c+1<16&&row[c+1])c++;events.push([start*120,144,pitch(r),85],[(c+1)*120-5,128,pitch(r),0])}});
+events.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);let last=0;
+events.forEach(e=>{t.push(...vlq(e[0]-last),...e.slice(1));last=e[0]});
+t.push(...vlq(1920-last),255,47,0);let l=t.length;
+let bytes=[77,84,104,100,0,0,0,6,0,0,0,1,1,224,77,84,114,107,(l>>>24)&255,(l>>>16)&255,(l>>>8)&255,l&255,...t];
+let u=URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type:'audio/midi'}));let a=document.createElement('a');a.href=u;a.download='Producer-Lab.mid';a.click();setTimeout(()=>URL.revokeObjectURL(u),5000)
+}
+function inspire(){let ideas=['Make a dark three-note melody.','Build two soulful seventh chords.','Reverse a melody and add octave jumps.','Try a sparse melody at 140 BPM.','Repeat a motif with a different rhythm.','Leave space for a counter melody.'];E('idea').textContent=ideas[Math.floor(Math.random()*ideas.length)]}
+E('key').onchange=render;E('scale').onchange=render;render();
+</script>
 </body>
 </html>
